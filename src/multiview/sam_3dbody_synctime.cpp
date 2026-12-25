@@ -10,6 +10,7 @@
 //                        [--max-frames N] [--max-failures N]
 // ════════════════════════════════════════════════════════════════════════════
 
+#include "../core/video_fps.h"
 #include "aruco_qr.h"
 #include "sync_time.h"
 
@@ -43,8 +44,8 @@ int main(int argc, char** argv)
 
     cv::VideoCapture cap(from);
     if (!cap.isOpened()) { fprintf(stderr,"could not open '%s'\n", from.c_str()); return 1; }
-    double container_fps = cap.get(cv::CAP_PROP_FPS);
-    double nframes        = cap.get(cv::CAP_PROP_FRAME_COUNT);
+    double container_fps = fsb::video_file_fps(from, cap.get(cv::CAP_PROP_FPS));
+    double nframes        = fsb::video_file_frames(cap, container_fps);
 
     mv::ArucoQrDetector det(dict, 0.10);     // marker length irrelevant for QR
 

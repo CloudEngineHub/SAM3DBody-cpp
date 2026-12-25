@@ -142,6 +142,9 @@ struct CommonConfig
     std::string bvh_shm_descriptor;                       // --bvh-shm  (POSIX shm object name)
     std::string bvh_shm_stream = "bvh";                   // --bvh-shm-stream (feed name within it)
 
+    // Live VMC output (vmc_sender.h): "HOST" or "HOST:PORT".  Live binaries only.
+    std::string vmc_target;                               // --vmc
+
     // ── ARF export (ARF.md) ──────────────────────────────────────────────────
     // Writes one MPEG Avatar Representation Format .arfz container per tracked
     // person: skeleton + skin + rest mesh (+ face blendshapes when the face
@@ -192,6 +195,7 @@ inline bool parse_common_arg(int argc, const char* const* argv, int& i,
     if (std::strcmp(argv[i], "--backbone") == 0 && i + 1 < argc)
     { c.backbone_name = argv[++i]; c.backbone_name_set = true; return true; }
     CLI_STR ("--from",                 from)
+    CLI_STR ("--source",               from)  // OpenCV-style alias of --from
     CLI_INT ("--frames",               max_frames)
     CLI_INT ("--start",                start_frame)
     CLI_INT ("--cuda",                 cuda_device)
@@ -246,6 +250,7 @@ inline bool parse_common_arg(int argc, const char* const* argv, int& i,
     CLI_STR ("--bvh-stream",               bvh_stream_path)
     CLI_STR ("--bvh-shm",                  bvh_shm_descriptor)
     CLI_STR ("--bvh-shm-stream",           bvh_shm_stream)
+    CLI_STR ("--vmc",                      vmc_target)
 
     // ARF export
     CLI_STR ("--arf",                      arf_path)
@@ -749,6 +754,7 @@ inline void print_common_args_help(FILE* fp)
         "                                 libreyolo*.onnx in onnx-dir, else yolo-pose) | yolo-pose (56-ch\n"
         "                                 YOLO11-pose) | libreyolo (84-ch YOLOv9 detection, bbox-only)\n"
         "  --from     PATH                Input source (file path, or webcam index where supported)\n"
+        "  --source   PATH                Alias of --from\n"
         "  --frames   N                   Stop after N frames (useful for quick tests; default unlimited)\n"
         "  --start    N                   Skip to frame N before processing (seek into the video; default 0)\n"
         "  --cuda     N                   CUDA device (-1 = CPU; default 0)\n"
@@ -805,10 +811,16 @@ inline void print_common_args_help(FILE* fp)
         "                                 template's bones; on by default — fixes arms under-bending when\n"
         "                                 the template rest pose differs from MHR, e.g. T-pose vs A-pose)\n"
         "  --dump-rest-dirs               Print the per-bone template-vs-MHR rest-direction table at open\n"
-        "  --foot-contact                 Clean up foot-skate: level the root to a fitted floor and run\n"
-        "                                 2-bone leg IK to pin planted feet (offline; off by default)\n"
+        "  --foot-contact                 Remove foot skate: cancel root drift, level the floor and pin\n"
+        "                                 planted feet with leg IK.  Assumes a static camera and a flat\n"
+        "                                 floor.  Applies to the written BVH and, with a causal solver,\n"
+        "                                 to --bvh-stream / --bvh-shm / --vmc (off by default;\n"
+        "                                 ./build/bvh_footlock treats an existing BVH)\n"
         "  --bvh-static-root              Zero the root position and rotation every frame, pinning the\n"
         "                                 body in place (in-place motion; off by default)\n"
+        "  --vmc      HOST[:PORT]         Stream the top person live over the VMC protocol (OSC/UDP, port\n"
+        "                                 39539 by default) to Warudo, VSeeFace, Unity, Unreal (VMC4UE) or\n"
+        "                                 Blender.  Live binaries only; combine with --max-persons 1\n"
         "  --arf      PATH                Write MPEG ARF avatar container(s) (.arfz); per-person filenames\n"
         "                                 appended, same convention as --bvh (see ARF.md)\n"
         "  --ground                       With --arf: fit each person's floor from their feet and level it\n"

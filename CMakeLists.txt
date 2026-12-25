@@ -306,7 +306,9 @@ add_library(fast_sam_3dbody SHARED
     src/core/fast_sam_3dbody_capi.cpp
     src/core/mhr_fk.cpp
     src/core/bvh_writer.cpp
+    src/core/foot_lock.cpp
     src/core/bvh_shm.cpp
+    src/core/vmc_sender.cpp
     src/core/arf_json.cpp
     src/core/arf_writer.cpp
     src/core/offline_passes.cpp
@@ -510,6 +512,12 @@ target_compile_options(offline_sam_3dbody_render PRIVATE
 )
 
 # ---------------------------------------------------------------------------
+# bvh_footlock  executable — --foot-contact for an existing BVH file
+# ---------------------------------------------------------------------------
+add_executable(bvh_footlock src/core/bvh_footlock.cpp)
+target_link_libraries(bvh_footlock PRIVATE fast_sam_3dbody)
+
+# ---------------------------------------------------------------------------
 # sam_3dbody_net  executable  (networked client/server — CLIENTSERVER.md)
 #
 # One binary, two modes (--server / --client).  Optional: depends on AmmarServer
@@ -578,6 +586,12 @@ target_compile_options(core_test PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang>:-O2 -Wall -Wextra -march=native>
 )
 add_test(NAME core_test COMMAND core_test)
+
+# foot_lock_test — --foot-contact on real mocap with synthetic root drift, and on
+# every bundled BVH template.
+add_executable(foot_lock_test src/core/foot_lock_test.cpp)
+target_link_libraries(foot_lock_test PRIVATE fast_sam_3dbody)
+add_test(NAME foot_lock_test COMMAND foot_lock_test ${CMAKE_CURRENT_SOURCE_DIR})
 
 # ---------------------------------------------------------------------------
 # Summary

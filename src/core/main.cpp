@@ -2,6 +2,8 @@
 #include "bvh_writer.h"
 #include "arf_writer.h"
 #include "bvh_shm.h"
+#include "vmc_sender.h"
+#include "video_fps.h"
 #include "outputFiltering.h"
 #include "cli_common.h"
 
@@ -120,6 +122,8 @@ static void print_usage(const char* prog)
     printf("  --bvh-raw-fingers           Do NOT rescale finger End-Site OFFSETs to MHR fingertip lengths\n");
     printf("  --no-enforce-hand-limits    Disable the default finger-angle anatomical clamp\n");
     printf("  --no-sticky-hand-pose       Disable the default 'inherit previous frame's hand pose'\n");
+    printf("  --foot-contact              Remove foot skate (static camera, flat floor): from the written BVH, and\n");
+    printf("                              live, without added delay, from --bvh-stream / --bvh-shm / --vmc\n");
     printf("  --bvh-static-root           Zero the root position and rotation each frame (in-place motion)\n");
     printf("  --bvh-stream PATH           Live-stream one BVH MOTION line per frame to PATH ('-' = stdout,\n");
     printf("                              prefixed '@F ') for the webcam->robot pipeline (scripts/webcam_gmr.sh).\n");
@@ -129,6 +133,8 @@ static void print_usage(const char* prog)
     printf("                              builds with FSB_SHM only; no-op otherwise. scripts/webcam_gmr.sh\n");
     printf("                              sets this automatically when the shm library is present.\n");
     printf("  --bvh-shm-stream NAME       Feed name within the --bvh-shm object (default 'bvh').\n");
+    printf("  --vmc HOST[:PORT]           Stream the top person live over the VMC protocol (OSC/UDP, default\n");
+    printf("                              port 39539) to Warudo, VSeeFace, Unity, Unreal or Blender.\n");
     printf("  --headless        Do not open display windows\n");
     printf("  --info            Print pipeline info and exit\n");
     printf("  --butterworth              Apply Butterworth low-pass filter to MHR output vectors\n");
@@ -580,7 +586,7 @@ int main(int argc, char** argv)
         // Webcams only — for video files we must read every frame.
         if (is_webcam) cap.set(cv::CAP_PROP_BUFFERSIZE, 1);
         if (c.start_frame > 0) {
-            cap.set(cv::CAP_PROP_POS_FRAMES, (double)c.start_frame);
+            fsb::seek_video_frame(cap, c.start_frame);
             printf("[start] seeking to frame %d\n", c.start_frame);
         }
     }
@@ -615,7 +621,7 @@ int main(int argc, char** argv)
     double source_fps = c.cap_fps;
     if (source_fps <= 0.0) source_fps = cam_fps;        // webcam driver value
     if (source_fps <= 0.0 && !is_image && cap.isOpened())
-        source_fps = cap.get(cv::CAP_PROP_FPS);         // video-file encoded fps
+        source_fps = fsb::video_file_fps(c.from, cap.get(cv::CAP_PROP_FPS));
     if (source_fps <= 0.0) source_fps = 30.0;           // fallback
     printf("[main] Source FPS: %.2f\n", source_fps);
 
@@ -682,6 +688,9 @@ int main(int argc, char** argv)
         {
             bvh_writer.set_foot_contact(c.bvh_foot_contact);
             bvh_writer.set_static_root(c.bvh_static_root);
+            if (c.bvh_foot_contact && (bvh_stream_fp || bvh_shm.is_open()) &&
+                bvh_writer.set_stream_foot_lock(is_webcam))
+                fprintf(stderr, "[main] Live foot lock on for the BVH stream\n");
             if (!c.bvh_path.empty())
                 printf("[main] Writing BVH to: %s  (template: %s)\n",
                        c.bvh_path.c_str(), c.bvh_template.c_str());
@@ -689,6 +698,18 @@ int main(int argc, char** argv)
                 fprintf(stderr, "[main] Streaming BVH frames to: %s  (template: %s)\n",
                         c.bvh_stream_path.c_str(), c.bvh_template.c_str());
         }
+    }
+
+    // Live VMC output (--vmc) — independent of --bvh and --bvh-stream.
+    VmcSender vmc;
+    if (!c.vmc_target.empty())
+    {
+        BVHWriterOptions vo;
+        vo.enforce_hand_limits = c.bvh_enforce_hand_limits;
+        vo.zero_hand_pose      = c.bvh_zero_hand_pose;
+        vo.sticky_hand_pose    = c.bvh_sticky_hand_pose;
+        vmc.open(c.vmc_target, c.onnx_dir + "/body_model.lbs", vo);
+        if (c.bvh_foot_contact) vmc.set_foot_lock(is_webcam ? 0.f : 1.0f / (float)source_fps);
     }
 
     // -----------------------------------------------------------------------
@@ -901,6 +922,8 @@ int main(int argc, char** argv)
                 }
             }
         }
+
+        vmc.send(results.empty() ? nullptr : &results[0]);   // no-op unless --vmc
 
         // Visualization
         if (!c.headless)

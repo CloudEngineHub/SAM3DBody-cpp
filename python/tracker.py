@@ -5,6 +5,7 @@ import os
 import glob
 import csv
 import argparse
+from video_fps import video_file_fps
 from urllib.parse import parse_qs
 
 os.environ.setdefault("OPENCV_FFMPEG_READ_ATTEMPTS", "200000")
@@ -517,9 +518,7 @@ def detect_aruco(
     if not cap.isOpened():
         raise RuntimeError(f"Could not open video source: {video_source}")
 
-    fps = cap.get(cv2.CAP_PROP_FPS)
-    if fps <= 1e-2:
-        fps = 30.0
+    fps = video_file_fps(video_source, cap.get(cv2.CAP_PROP_FPS))
 
     ret, frame = cap.read()
     if not ret:

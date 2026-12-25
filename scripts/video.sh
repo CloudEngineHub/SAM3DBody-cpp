@@ -26,10 +26,11 @@ while [ $i -le $# ]; do
             SAVE_OUTPUT="${!next}"
             i=$next
         fi
-    elif [ "${!i}" = "--from" ]; then
+    elif [ "${!i}" = "--from" ] || [ "${!i}" = "--source" ]; then
         # Resolve the input here and strip it; it is always re-emitted FIRST
         # (right after the binary) so the filename is visible at the front of
-        # the command line in htop/ps.
+        # the command line in htop/ps.  --source is accepted as an alias for
+        # --from (OpenCV-style spelling).
         next=$((i+1))
         if [ $next -le $# ]; then FROM_SRC="${!next}"; i=$next; fi
     else
@@ -56,6 +57,15 @@ if [ -z "$FROM_SRC" ]; then
             break
         fi
     done
+fi
+
+# No source at all → the binary would receive --from "" and crash inside
+# OpenCV with a confusing "empty pipeline" error; fail fast instead.
+if [ -z "$FROM_SRC" ]; then
+    echo "video.sh: no input source given." >&2
+    echo "  pass --from PATH, --source PATH, or a positional file/webcam arg," >&2
+    echo "  e.g. scripts/video.sh --source 0   or   scripts/video.sh clip.mp4" >&2
+    exit 2
 fi
 
 # --from "$FROM_SRC" is emitted FIRST, right after the binary, so the input
@@ -173,6 +183,13 @@ if [ -n "$FROM_SRC" ] && [ -f "$FROM_SRC" ]; then
     if [ -n "$RAW_FPS" ]; then
         FPS=$(awk -F'/' 'NF==2 && $2>0 { printf "%g\n", $1/$2; next } { print $1 }' \
               <<< "$RAW_FPS")
+    fi
+    # WebM without a stored rate reports its 1 ms clock ("1000/1"): use the timestamps.
+    if awk "BEGIN{exit !(${FPS:-0} > 120)}"; then
+        FPS=$(ffprobe -v error -select_streams v:0 -read_intervals '%+#120' \
+                  -show_entries packet=pts_time -of csv=p=0 "$FROM_SRC" 2>/dev/null \
+              | sort -g | awk -F, '$1!="N/A" { if (!n++) a=$1; b=$1 }
+                               END { if (n>1 && b>a) printf "%g\n", (n-1)/(b-a) }')
     fi
 fi
 [ -z "$FPS" ] && FPS=30

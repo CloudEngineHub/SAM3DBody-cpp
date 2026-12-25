@@ -11,6 +11,7 @@
 //        [--gguf F.gguf] [--yolo F.onnx] [--lbs F.lbs] [--cuda N] [--max-frames N]
 // ════════════════════════════════════════════════════════════════════════════
 
+#include "../core/video_fps.h"
 #include "multiview_frontend.h"
 #include "associate.h"
 #include "extrinsics.h"        // mat4_rotation_quat / mat4_transform_point
@@ -76,7 +77,7 @@ int main(int argc, char** argv)
     {
         const auto& cam = sess.cameras[ci];
         cv::VideoCapture cap(cam.video);
-        nframes[ci] = cap.isOpened() ? cap.get(cv::CAP_PROP_FRAME_COUNT) : 0;
+        nframes[ci] = cap.isOpened() ? fsb::video_file_frames(cap, cam.fps_eff) : 0;
         if (!cam.has_time || cam.fps_eff <= 0 || nframes[ci] < 1) continue;
         double mspf = 1000.0 / cam.fps_eff;
         double a = cam.t0_ms, b = cam.t0_ms + (nframes[ci]-1)*mspf;

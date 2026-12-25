@@ -13,6 +13,7 @@
 //        [--step N] [--max-frames N] [--max-failures N] [--ref 0] [--master-fps F]
 // ════════════════════════════════════════════════════════════════════════════
 
+#include "../core/video_fps.h"
 #include "aruco_qr.h"
 #include "calib.h"
 #include "extrinsics.h"
@@ -84,8 +85,8 @@ int main(int argc, char** argv)
         if (!cap.isOpened()) { fprintf(stderr,"cam %d: could not open '%s'\n", ci, cin_[ci].video.c_str()); return 1; }
         vw[ci]=(int)cap.get(cv::CAP_PROP_FRAME_WIDTH);
         vh[ci]=(int)cap.get(cv::CAP_PROP_FRAME_HEIGHT);
-        vnf[ci]=cap.get(cv::CAP_PROP_FRAME_COUNT);
-        vcfps[ci]=cap.get(cv::CAP_PROP_FPS);
+        vcfps[ci]=fsb::video_file_fps(cin_[ci].video, cap.get(cv::CAP_PROP_FPS));
+        vnf[ci]=fsb::video_file_frames(cap, vcfps[ci]);
 
         mv::ArucoQrDetector det(dict, marker_len);
         if (!cin_[ci].calib.empty()) {

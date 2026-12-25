@@ -768,6 +768,45 @@ Filenames are derived from `--bvh PATH`:
 
 Each file is fully independent — drop into Blender / BVHTester / any DCC.
 
+### Foot-skate cleanup (`--foot-contact`)
+
+Monocular depth drifts, so planted feet slide. `--foot-contact` fixes the written
+BVH per person: it removes the root drift that the supporting feet reveal, levels
+the floor, and pins the ball of each planted foot with leg IK, keeping the foot's
+orientation. It assumes a static camera and a flat floor, and works with every
+bundled template.
+
+```bash
+./scripts/offline_video.sh --from clip.mp4 --bvh out.bvh --foot-contact
+# the same on a BVH you already have (--no-level for stairs and slopes)
+./build/bvh_footlock in.bvh out.bvh
+```
+
+On 20 s LAFAN1 mocap excerpts with synthetic drift added (13 cm RMS), planted-foot
+speed fell from ~17 to 0.2 cm/s or less and root error to 2–3 cm. Deliberate slides
+faster than 45 cm/s are left alone.
+
+The same flag also works live, on `--bvh-stream`, `--bvh-shm` and `--vmc`, and as
+`scripts/webcam_gmr.sh --foot-contact`. The live solver sees no future frames and
+adds no delay, so it does less: planted-foot speed fell from ~16 to ~1 cm/s on the
+same excerpts, but slow root drift is not undone. To preview it on a file, use
+`bvh_footlock in.bvh out.bvh --live`.
+
+### Live streaming to avatars and game engines (`--vmc`)
+
+`--vmc HOST[:PORT]` streams the top person as a Unity humanoid (52 bones, with
+fingers) over the [VMC protocol](https://protocol.vmc.info/english) while the live
+binaries run. Receivers include Warudo, VSeeFace, Unity (EVMC4U), Unreal (VMC4UE)
+and Blender VMC add-ons. The default port is 39539.
+
+```bash
+./scripts/webcam.sh --max-persons 1 --vmc 127.0.0.1
+```
+
+The avatar starts at the origin and keeps its feet on an estimated floor. If the
+receiver offers bone *position* sync, turn it off so the avatar keeps its own limb
+lengths. Face and eye channels are not sent. Linux only.
+
 ### Validating the output
 
 ```bash

@@ -33,6 +33,7 @@ from tools.vis_utils import visualize_sample_together
 # ──────────────────────────────────────────────────────────────────────────────
 
 from fsb_capi import FsbConfig, FsbResult, load_library
+from video_fps import video_file_fps
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -276,7 +277,7 @@ def main():
     writer = None
     if args.out and not is_image:
         fourcc  = cv2.VideoWriter_fourcc(*"mp4v")
-        fps_src = cap.get(cv2.CAP_PROP_FPS) or 25
+        fps_src = video_file_fps(src, cap.get(cv2.CAP_PROP_FPS), 25)
         w_src   = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         h_src   = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         writer  = cv2.VideoWriter(args.out, fourcc, fps_src, (w_src * 4, h_src))

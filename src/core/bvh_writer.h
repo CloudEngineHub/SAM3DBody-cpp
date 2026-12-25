@@ -12,10 +12,13 @@
 // from the body.bvh / MHR rest-pose mismatch.
 
 #include <array>
+#include <chrono>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "foot_lock.h"
 #include "mhr_fk.h"
 
 struct MHR_LBS_Data;
@@ -62,6 +65,22 @@ public:
     // header + line into a 1-frame BVH for GMR's loader.  Requires the writer to
     // be open() with a valid lbs_path; returns false otherwise.
     bool stream_frame_line(const fsb::MHRResult& r, std::string& out);
+
+    // The same live frame as per-joint transforms, in template joint order
+    // (parents first; End Sites skipped).  Used by the VMC sender.
+    struct StreamBone {
+        const char* name;       // template joint name (owned by the writer)
+        int         parent;     // index into the vector, -1 for the root
+        float       q[4];       // xyzw, parent-relative; identity = template rest pose
+        float       offset[3];  // cm, parent-relative rest offset
+        float       world[3];   // cm, Y up
+    };
+    bool stream_frame_bones(const fsb::MHRResult& r, std::vector<StreamBone>& out);
+
+    // Pin planted feet in the live stream (FootLockLive; adds no latency).  Call
+    // after open().  Frames are spaced by the clock for a camera, by the frame time
+    // given to open() for a file.  False if the template or --bvh-static-root rules it out.
+    bool set_stream_foot_lock(bool wall_clock);
 
     // Same as write_frame, but the caller supplies the track IDs (e.g. from an
     // offline globally-optimal tracker) instead of relying on the internal
@@ -125,10 +144,10 @@ public:
     //   sets this to e.g. "scene0_person" → "<stem>_scene0_person0.bvh".
     void set_id_label_prefix(const std::string& p) { id_prefix_ = p; }
 
-    // Enable the foot-contact cleanup pass (root vertical leveling + 2-bone leg
-    // IK to pin planted feet).  Runs per person at close() over the full motion
-    // buffer, so it works for both the live and offline writers.  Off by
-    // default — opt in via --foot-contact.
+    // Enable the foot-contact cleanup pass (foot_lock.h: root drift removal,
+    // floor leveling and leg IK to pin planted feet).  Runs per person at
+    // close() over the full motion buffer, so it works for both the live and
+    // offline writers.  Off by default — opt in via --foot-contact.
     void set_foot_contact(bool on) { foot_contact_ = on; }
 
     // Zero the root joint's position and rotation channels on every frame,
@@ -224,6 +243,11 @@ private:
     std::vector<float> stream_row_;
     std::vector<float> stream_prev_row_;
 
+    std::unique_ptr<FootLockLive>         stream_lock_;     // set_stream_foot_lock()
+    bool                                  stream_wall_clock_ = false;
+    float                                 stream_dt_ = 0;   // smoothed frame spacing, seconds
+    std::chrono::steady_clock::time_point stream_last_;
+
     // Helpers
     bool  build_slots();
     void  append_frame_for(PerPerson& p, const fsb::MHRResult& r);
@@ -240,6 +264,7 @@ private:
     void  fill_motion_row(float* row, const fsb::MHRResult& r,
                           const float* prev_row,
                           std::vector<std::vector<float>>* bone_samples);
+    bool  stream_frame_row(const fsb::MHRResult& r);   // fills stream_row_
     void  pad_continuation_frame(PerPerson& p);
     void  rewrite_offsets_for(PerPerson& p);
     void  foot_contact_pass(PerPerson& p);

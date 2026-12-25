@@ -31,6 +31,7 @@ import numpy as np
 # ──────────────────────────────────────────────────────────────────────────────
 
 from fsb_capi import FsbConfig, FsbResult, load_library
+from video_fps import video_file_fps
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -477,7 +478,7 @@ def main():
             pass  # written at the end with cv2.imwrite
         else:
             fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-            fps_src = cap.get(cv2.CAP_PROP_FPS) or 25
+            fps_src = video_file_fps(src, cap.get(cv2.CAP_PROP_FPS), 25)
             w_src   = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
             h_src   = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
             writer  = cv2.VideoWriter(args.out, fourcc, fps_src, (w_src, h_src))

@@ -15,7 +15,7 @@
 #  arrives.  See GMR.md ("Live webcam -> robot") for the design.
 #
 #  Usage:
-#       scripts/webcam_gmr.sh [--refined-pose [--no-pass2]] [SOURCE] [RobotType] [-- extra binary flags]
+#       scripts/webcam_gmr.sh [--refined-pose [--no-pass2]] [--foot-contact] [SOURCE] [RobotType] [-- extra binary flags]
 #
 #       SOURCE     webcam index / /dev/videoN / a video-file path   (default 0)
 #       RobotType  a robot with a LAFAN IK config in GMR            (default unitree_g1)
@@ -31,8 +31,11 @@
 #       ARM_ANCHOR=0 scripts/webcam_gmr.sh 0 unitree_h1_2  # H1-2 without the arm anchor (old arms)
 #       scripts/webcam_gmr.sh --refined-pose 0 unitree_h1_2  # refined hands (~8 fps)
 #
-#  --refined-pose / --no-pass2 may appear anywhere before "--"; they are pulled
-#  out before SOURCE / RobotType are read and forwarded to the binary.
+#  --refined-pose / --no-pass2 / --foot-contact may appear anywhere before "--"; they
+#  are pulled out before SOURCE / RobotType are read and forwarded to the binary.
+#
+#  --foot-contact pins planted feet in the stream (causal, no added delay; needs a
+#  static camera and a flat floor).  Off by default.
 #
 #  Two windows open by default: the input RGB frame with the 2D skeleton overlaid
 #  (the binary's own live view), plus the retargeted robot (the sink's viewer).
@@ -59,10 +62,12 @@ cd "$REPO"
 # ── args ─────────────────────────────────────────────────────────────────────
 # Pull --refined-pose / --no-pass2 out of the positional args (up to "--").
 REFINED_ARG=()
+FOOT_ARG=()
 _pos=()
 while [ $# -gt 0 ] && [ "$1" != "--" ]; do
     case "$1" in
         --refined-pose|--no-pass2) REFINED_ARG+=("$1") ;;
+        --foot-contact) FOOT_ARG=("$1") ;;
         *) _pos+=("$1") ;;
     esac
     shift
@@ -200,6 +205,7 @@ BIN_ARGS=(
     "${TRT_ARG[@]}"
     "${HEADLESS_ARG[@]}"
     "${REFINED_ARG[@]}"
+    "${FOOT_ARG[@]}"
     "${EXTRA[@]}"
 )
 PY_ARGS=(

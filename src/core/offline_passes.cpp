@@ -8,6 +8,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 #include "offline_passes.h"
+#include "video_fps.h"
 #include "bvh_writer.h"
 #include "arf_writer.h"
 #include "outputFiltering.h"
@@ -344,9 +345,8 @@ bool run_inference_pass(fsb::Pipeline& pipeline,
                                double& out_fps,
                                const Config& cfg)
 {
-    out_fps = cap.get(cv::CAP_PROP_FPS);
-    if (out_fps <= 0.0) out_fps = 30.0;
-    int total_frames = (int)cap.get(cv::CAP_PROP_FRAME_COUNT);
+    out_fps = fsb::video_file_fps(cfg.from, cap.get(cv::CAP_PROP_FPS));
+    int total_frames = fsb::video_file_frames(cap, out_fps);
 
     printf("[pass1] decoding + inference%s (%d frames @ %.2f fps)\n",
            cfg.scene_detection ? " + scene detection" : "",
@@ -358,7 +358,7 @@ bool run_inference_pass(fsb::Pipeline& pipeline,
                         cfg.scene_use_vit, cfg.scene_vit_thresh,
                         cfg.scene_vit_veto_thresh);
 
-    if (cfg.start_frame > 0) cap.set(cv::CAP_PROP_POS_FRAMES, (double)cfg.start_frame);
+    if (cfg.start_frame > 0) fsb::seek_video_frame(cap, cfg.start_frame);
 
     cv::Mat frame;
     int idx = 0;

@@ -51,6 +51,9 @@
 //   skin_match_gl.h), the same score per vertex on the CPU, the render-and-diff
 //   against each person's UV texture (gpu_tex, implies --skin-texture; see
 //   SkinTextureGL::score), or not at all (box overlap only, an ablation baseline).
+// --vmc HOST[:PORT] streams the first person live over the VMC protocol (OSC/UDP,
+//   default port 39539) to Warudo, VSeeFace, Unity, Unreal (VMC4UE) or Blender.
+//   Add --foot-contact to pin planted feet in the stream.
 // --track-out PATH writes every detection's --skin-color person slot per frame
 //   in MOTChallenge format, "frame,id,x,y,w,h,score,-1,-1,-1" with 1-based
 //   frame and id (implies --skin-color), for scoring with TrackEval.
@@ -156,6 +159,8 @@ extern "C" {
 #include <opencv2/videoio.hpp>
 
 #include "../core/bvh_writer.h"
+#include "../core/vmc_sender.h"
+#include "../core/video_fps.h"
 #include "../core/arf_writer.h"
 #include "../core/v4l2_capture.h"
 #include "../core/skin_color.h"
@@ -1161,7 +1166,7 @@ int main(int argc, const char** argv) {
             // honours it); the time-based drain below works regardless.
             if (is_live && !no_drop) cap.set(cv::CAP_PROP_BUFFERSIZE, LIVE_BUFFER);
             if (start_frame > 0) {
-                cap.set(cv::CAP_PROP_POS_FRAMES, (double)start_frame);
+                fsb::seek_video_frame(cap, start_frame);
                 printf("[start] seeking to frame %d\n", start_frame);
             }
         }
@@ -1580,6 +1585,7 @@ int main(int argc, const char** argv) {
     float video_fps = 30.f;
     if (!is_image && cap.isOpened()) {
         double f = cap.get(cv::CAP_PROP_FPS);
+        if (!is_live) f = fsb::video_file_fps(src, f);
         if (f > 1.0) video_fps = (float)f;
     }
 
@@ -1603,6 +1609,17 @@ int main(int argc, const char** argv) {
             bvh_writer.set_static_root(bvh_static_root);
             printf("[BVH] Writing to %s (%.1f fps)\n", bvh_path.c_str(), video_fps);
         }
+    }
+
+    // ── Live VMC output (--vmc) ───────────────────────────────────────────────
+    VmcSender vmc;
+    if (!cc.vmc_target.empty()) {
+        BVHWriterOptions vo;
+        vo.enforce_hand_limits = bvh_enforce_hand_limits;
+        vo.zero_hand_pose      = bvh_zero_hand_pose;
+        vo.sticky_hand_pose    = bvh_sticky_hand_pose;
+        vmc.open(cc.vmc_target, lbs_path, vo);
+        if (bvh_foot_contact) vmc.set_foot_lock(is_live ? 0.f : 1.f / video_fps);
     }
 
     // ── ARF writer (--arf) ────────────────────────────────────────────────────
@@ -1868,6 +1885,7 @@ int main(int argc, const char** argv) {
         // BVH frame output
         if (bvh_writer.is_open())
             bvh_writer.write_frame(results);
+        vmc.send(results.empty() ? nullptr : &results[0]);   // no-op unless --vmc
 
         // Annotate frame: draw YOLO skeleton when LBS mesh is unavailable.
         cv::Mat vis = frame.clone();
